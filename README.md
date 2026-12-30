@@ -116,8 +116,8 @@ cd backend
 conda create -n sciscigpt python=3.11 -y
 conda activate sciscigpt
 
-# Install Python dependencies
-pip install -r requirements.txt
+# Install Python dependencies: exactly the listed versions, although some of them ask for an older langchain-core
+pip install --use-deprecated=legacy-resolver -r requirements.txt
 
 # Install R using conda-forge
 conda install -c conda-forge r-essentials r-base -y

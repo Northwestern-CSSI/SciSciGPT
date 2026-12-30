@@ -39,10 +39,12 @@ grpcio-status==1.71.2
 hf-xet==1.2.0
 httpx-sse==0.4.3
 huggingface_hub==1.2.1
+ipykernel==7.1.0
+ipython==9.8.0
 jiter==0.12.0
 joblib==1.5.2
 jsonpatch==1.33
-
+jupyter_client==8.7.0
 kiwisolver==1.4.9
 langchain==0.3.27
 langchain-anthropic==1.2.0

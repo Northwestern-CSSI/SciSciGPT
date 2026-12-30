@@ -159,7 +159,7 @@ This script will automatically install all packages within the existing `sciscig
 
 **GCP Project:** Create a Google Cloud Platform Project (`GCP_PROJECT_ID`)
 
-**BigQuery Database:** Enable the [BigQuery API](https://cloud.google.com/bigquery/docs/reference/rest) in your GCP project and create a BigQuery dataset (`BIGQUERY_DATASET_ID`) to store your SciSci research data.
+**BigQuery Database:** Enable the [BigQuery API](https://cloud.google.com/bigquery/docs/reference/rest) and the [BigQuery Connection API](https://cloud.google.com/bigquery/docs/reference/bigqueryconnection) in your GCP project and create a BigQuery dataset (`BIGQUERY_DATASET_ID`) to store your SciSci research data. The project and the dataset can have any name.
 
 **Cloud Storage:**
 
@@ -177,8 +177,11 @@ This script will automatically install all packages within the existing `sciscig
 - `BigQuery Data Viewer`: Permission to read datasets and tables in Google BigQuery;
 - `BigQuery Job User`: Permission to create query jobs in Google BigQuery API;
 - `BigQuery Read Session User`: Permission to use BigQuery Storage API;
+- `BigQuery Connection User`: Permission to call the text embedding function of the dataset (Step 5);
 - `Storage Object Admin`: Permissions for file read and uploads for GCS bucket;
 - `Vertex AI User`: Permission for LLM querying and textual embedding;
+
+To construct the databases in Step 5, the service account also needs `BigQuery Data Editor`, which creates and fills the tables. The one cell that creates the text embedding function needs `BigQuery Connection Admin` and `Project IAM Admin` as well (refer to [Default connections](https://docs.cloud.google.com/bigquery/docs/default-connections)). Remove these three roles when the databases are ready.
 
 Then, create and download the service account [JSON credential key file](https://cloud.google.com/iam/docs/keys-list-get), and save as `.google_application_credentials.json` in the `backend` directory, should be in the format of the example `google_application_credentials.json` key.
 
@@ -227,15 +230,17 @@ NAME_SEARCH_INDEX=NAME_SEARCH_INDEX
 
 #### SciSciNet Relational Database
 
-Execute the `backend/SciSciNet-Relational.ipynb` notebook, which will automatically download all SciSciNet tables from the [SciSciGPT-SciSciNet HuggingFace repository](https://huggingface.co/datasets/ErzhuoShao/SciSciGPT-SciSciNet) and upload them to Google BigQuery with proper schema definitions, table descriptions, and column descriptions. The final dataset comprises 19 comprehensive tables: `authors`, `fields`, `institutions`, `nct`, `newsfeed`, `nih`, `nsf`, `paper_author_affiliations`, `paper_citations`, `paper_fields`, `paper_nct`, `paper_newsfeed`, `paper_nih`, `paper_nsf`, `paper_patents`, `paper_twitter`, `papers`, `patents`, and `twitter`. This collection provides extensive coverage of the innovation ecosystem, enabling comprehensive Science of Science research capabilities.
+Execute the `backend/SciSciNet-Relational.ipynb` notebook, which will automatically download all SciSciNet tables from the [SciSciGPT-SciSciNet HuggingFace repository](https://huggingface.co/datasets/cssi/SciSciGPT-SciSciNet) and upload them to Google BigQuery with proper schema definitions, table descriptions, and column descriptions. The final dataset comprises 19 comprehensive tables: `authors`, `fields`, `institutions`, `nct`, `newsfeed`, `nih`, `nsf`, `paper_author_affiliations`, `paper_citations`, `paper_fields`, `paper_nct`, `paper_newsfeed`, `paper_nih`, `paper_nsf`, `paper_patents`, `paper_twitter`, `papers`, `patents`, and `twitter`. This collection provides extensive coverage of the innovation ecosystem, enabling comprehensive Science of Science research capabilities.
+
+The notebook downloads 62 GB in total and takes about three hours. The two large tables, `papers` and `patents`, arrive in parts of up to 0.9 GB; each part is deleted once it is in BigQuery. If a cell fails, run it again: it replaces its own table and leaves the other tables of the dataset alone. The last cells compare the number of rows in each table with the published data and create `TEXT_EMBEDDING`, the function that the *DatabaseSpecialist* uses to find papers and patents by meaning.
 
 #### SciSciNet Vector Database
 
-Execute the `backend/SciSciNet-Vector.ipynb` notebook, which will automatically download the `fields` and `institutions` tables from the SciSciNet [SciSciGPT-SciSciNet HuggingFace repository](https://huggingface.co/datasets/ErzhuoShao/SciSciGPT-SciSciNet). The notebook will automatically generate embeddings for `field_name` and `institution_name` using OpenAI's `text-embedding-3-small` model, indexing each entity with its embedding vector along with other metadata. The resulting `NAME_SEARCH_INDEX` vector database serves the name disambiguation and standardization capabilities of the *DatabaseSpecialist*.
+Execute the `backend/SciSciNet-Vector.ipynb` notebook, which will automatically download the `fields` and `institutions` tables from the SciSciNet [SciSciGPT-SciSciNet HuggingFace repository](https://huggingface.co/datasets/cssi/SciSciGPT-SciSciNet). The notebook will automatically generate embeddings for `field_name` and `institution_name` using OpenAI's `text-embedding-3-small` model, indexing each entity with its embedding vector along with other metadata. The resulting `NAME_SEARCH_INDEX` vector database serves the name disambiguation and standardization capabilities of the *DatabaseSpecialist*.
 
 #### SciSciCorpus Vector Database
 
-Execute the `backend/SciSciCorpus.ipynb` notebook to build your vector database. The notebook downloads the SciSciCorpus dataset from the [SciSciGPT-SciSciCorpus HuggingFace repository](https://huggingface.co/datasets/ErzhuoShao/SciSciGPT-SciSciCorpus), generates vector embeddings for research paper abstracts using OpenAI's `text-embedding-3-large` model, indexes each document with its embedding vector along with metadata like full textual content and bibliometric information, and uploads the indexed data to your Pinecone vector database. The resulting `SCISCICORPUS_INDEX` vector database will contain semantically searchable scientific literature with associated metadata, enabling the *LiteratureSpecialist* to perform sophisticated RAG-based research queries and literature discovery.
+Execute the `backend/SciSciCorpus.ipynb` notebook to build your vector database. The notebook downloads the SciSciCorpus dataset from the [SciSciGPT-SciSciCorpus HuggingFace repository](https://huggingface.co/datasets/cssi/SciSciGPT-SciSciCorpus), which already holds the embedding of each of its 24,858 sections (OpenAI's `text-embedding-3-large` model), and uploads every section to your Pinecone vector database with its embedding, its text and its bibliometric information. The resulting `SCISCICORPUS_INDEX` vector database will contain semantically searchable scientific literature with associated metadata, enabling the *LiteratureSpecialist* to perform sophisticated RAG-based research queries and literature discovery.
 
 ------
 
@@ -292,12 +297,12 @@ Follow these steps:
 2. Set up the LangServe backend API endpoint:
    - `LANGSERVE_URL`: The URL where your LangServe backend is running (default: `http://localhost:8080/sciscigpt` for local development)
    - `LOCAL_STORAGE_PATH`: The local path of the workspace of *SciSciGPT*, which should be aligned with the configuration of backend
+   - `GCS_BUCKET_URL`: The public address of your bucket, the same as in the configuration of backend. The download links of tables start with it
 
 3. Configure authentication and deployment URLs:
    - `NEXTAUTH_SECRET`: Secret key for NextAuth.js authentication (default: `sciscigpt`)
    - `NEXTAUTH_URL`: The URL where your frontend will be deployed (default: `http://localhost:3000` for local development)
    - For production deployment, update to your actual domain: `https://your-domain.com`
-   - `GCS_BUCKET_URL`: The public address of your bucket, the same as in the configuration of backend. The download links of tables start with it
 
 ``````bash
 KV_REST_API_READ_ONLY_TOKEN="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_xx-xxxxxxxxxxxxxx"
@@ -307,12 +312,12 @@ KV_URL="redis://default:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
 LANGSERVE_URL="http://localhost:8080/sciscigpt"
 LOCAL_STORAGE_PATH="/tmp/sandbox"
+GCS_BUCKET_URL="https://storage.googleapis.com/GCS_BUCKET_NAME"
 
 NEXTAUTH_SECRET="sciscigpt"
 NEXTAUTH_URL="http://localhost:3000"
 
 ENABLE_REDIRECT="false"
-GCS_BUCKET_URL="https://storage.googleapis.com/GCS_BUCKET_NAME"
 REDIRECT_TARGET="https://localhost:3000"
 ``````
 

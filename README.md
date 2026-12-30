@@ -347,6 +347,13 @@ The user chat interface will be available at `http://localhost:3000`
 
 ---
 
+### Accounts and Chats
+
+- **Archived chats:** Users archive chats instead of deleting them. An archived chat leaves the chat list, its share link stops working, and its owner can restore it from *Archived chats*. It stays in the KV database.
+- **Switching an account off:** In the Upstash console, run `HSET user:EMAIL disabled true`. The account can no longer sign in, and its open sessions end within a minute. `HDEL user:EMAIL disabled` switches it on again.
+
+---
+
 ## Trouble Shooting in Setup
 
 ### Common Configuration Issues

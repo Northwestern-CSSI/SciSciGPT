@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation'
 import { kv } from '@vercel/kv'
 
 import { auth } from '@/auth'
-import { type Chat } from '@/lib/types'
+import { type ArchivedChat, type Chat } from '@/lib/types'
+import { isHidden } from '@/lib/chat-state'
 
 export async function getChats(userId?: string | null, limit = 20, offset = 0) {
   if (!userId) {
@@ -51,16 +52,17 @@ export async function getChat(id: string, userId: string) {
     return null
   }
 
-  const chats = await kv.zrange(`user:chat:${userId}`, 0, -1)
-  const isDeleted = chats.some(member => member === `deleted:chat:${id}`)
-  if (isDeleted) {
+  const chats = await kv.zrange<string[]>(`user:chat:${userId}`, 0, -1)
+  if (isHidden(chats, id)) {
     return null
   }
 
   return chat
 }
 
-export async function removeChat({ id, path }: { id: string; path: string }) {
+// An archived chat leaves the list and its share link stops working. It stays in the
+// database with its date, so that restoreChat puts it back in its place.
+export async function archiveChat({ id, path }: { id: string; path: string }) {
   const session = await auth()
 
   if (!session) {
@@ -78,20 +80,22 @@ export async function removeChat({ id, path }: { id: string; path: string }) {
     }
   }
 
+  const key = `user:chat:${session.user.id}`
+  const score =
+    (await kv.zscore(key, `active:chat:${id}`)) ??
+    (await kv.zscore(key, `chat:${id}`)) ??
+    Date.now()
+
   const pipeline = kv.pipeline()
-  pipeline.zrem(`user:chat:${session.user.id}`, `active:chat:${id}`)
-  pipeline.zrem(`user:chat:${session.user.id}`, `chat:${id}`)
-  pipeline.zadd(`user:chat:${session.user.id}`, {
-    score: Date.now(),
-    member: `deleted:chat:${id}`
-  })
+  pipeline.zadd(key, { score, member: `archived:chat:${id}` })
+  pipeline.zrem(key, `active:chat:${id}`, `chat:${id}`)
   await pipeline.exec()
 
   revalidatePath('/')
   return revalidatePath(path)
 }
 
-export async function clearChats() {
+export async function archiveAllChats() {
   const session = await auth()
 
   if (!session?.user?.id) {
@@ -100,37 +104,84 @@ export async function clearChats() {
     }
   }
 
-  const chats: string[] = await kv.zrange(`user:chat:${session.user.id}`, 0, -1)
-  if (!chats.length) {
-    return redirect('/')
-  }
-  
-  const activeChats = chats.filter(chat => 
-    chat.startsWith('active:') || (!chat.includes(':chat:'))
-  )
-  
-  if (!activeChats.length) {
-    return redirect('/')
-  }
-  
+  const key = `user:chat:${session.user.id}`
+  const entries = await kv.zrange<(string | number)[]>(key, 0, -1, {
+    withScores: true
+  })
+
   const pipeline = kv.pipeline()
-  
-  for (const chat of activeChats) {
-    const parts = chat.split(':')
-    const chatKey = parts[0] === 'active' ? parts.slice(1).join(':') : chat
-    const chatId = chatKey.replace('chat:', '')
-    
-    pipeline.zrem(`user:chat:${session.user.id}`, chat)
-    pipeline.zadd(`user:chat:${session.user.id}`, {
-      score: Date.now(),
-      member: `deleted:chat:${chatId}`
+  let count = 0
+
+  for (let i = 0; i < entries.length; i += 2) {
+    const member = String(entries[i])
+    const chatKey = member.replace(/^active:/, '')
+    if (!chatKey.startsWith('chat:')) continue
+
+    pipeline.zadd(key, {
+      score: Number(entries[i + 1]),
+      member: `archived:${chatKey}`
     })
+    pipeline.zrem(key, member)
+    count++
   }
 
+  if (count) await pipeline.exec()
+
+  revalidatePath('/')
+}
+
+export async function restoreChat(id: string) {
+  const session = await auth()
+
+  if (!session?.user?.id) {
+    return {
+      error: 'Unauthorized'
+    }
+  }
+
+  const key = `user:chat:${session.user.id}`
+  const score = await kv.zscore(key, `archived:chat:${id}`)
+
+  if (score === null) {
+    return {
+      error: 'Chat not found'
+    }
+  }
+
+  const pipeline = kv.pipeline()
+  pipeline.zadd(key, { score, member: `active:chat:${id}` })
+  pipeline.zrem(key, `archived:chat:${id}`)
   await pipeline.exec()
 
   revalidatePath('/')
-  return redirect('/')
+}
+
+export async function getArchivedChats(): Promise<ArchivedChat[]> {
+  const session = await auth()
+
+  if (!session?.user?.id) {
+    return []
+  }
+
+  const prefix = 'archived:chat:'
+  const members = await kv.zrange<string[]>(`user:chat:${session.user.id}`, 0, -1, {
+    rev: true
+  })
+  const ids = members
+    .filter(member => member.startsWith(prefix))
+    .map(member => member.slice(prefix.length))
+
+  if (!ids.length) {
+    return []
+  }
+
+  const pipeline = kv.pipeline()
+  for (const id of ids) {
+    pipeline.hget(`chat:${id}`, 'title')
+  }
+  const titles = await pipeline.exec()
+
+  return ids.map((id, index) => ({ id, title: String(titles[index] ?? 'Untitled') }))
 }
 
 export async function getSharedChat(id: string) {
@@ -140,9 +191,8 @@ export async function getSharedChat(id: string) {
     return null
   }
   
-  const chats = await kv.zrange(`user:chat:${chat.userId}`, 0, -1)
-  const isDeleted = chats.some(member => member === `deleted:chat:${id}`)
-  if (isDeleted) {
+  const chats = await kv.zrange<string[]>(`user:chat:${chat.userId}`, 0, -1)
+  if (isHidden(chats, id)) {
     return null
   }
   return chat
@@ -165,9 +215,8 @@ export async function shareChat(id: string) {
     }
   }
 
-  const chats = await kv.zrange(`user:chat:${session.user.id}`, 0, -1)
-  const isDeleted = chats.some(member => member === `deleted:chat:${id}`)
-  if (isDeleted) {
+  const chats = await kv.zrange<string[]>(`user:chat:${session.user.id}`, 0, -1)
+  if (isHidden(chats, id)) {
     return {
       error: 'Chat not found'
     }
@@ -193,6 +242,8 @@ export async function saveChat(chat: Chat) {
       score: Date.now(),
       member: `active:chat:${chat.id}`
     })
+    // A chat that goes on in another tab is no longer archived
+    pipeline.zrem(`user:chat:${chat.userId}`, `archived:chat:${chat.id}`)
     await pipeline.exec()
   } else {
     return

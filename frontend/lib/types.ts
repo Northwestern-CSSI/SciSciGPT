@@ -16,6 +16,8 @@ export interface Chat extends Record<string, any> {
   status?: 'active' | 'deleted' | 'archived'
 }
 
+export type ArchivedChat = Pick<Chat, 'id' | 'title'>
+
 export type ServerActionResult<Result> = Promise<
   | Result
   | {
@@ -41,6 +43,7 @@ export interface User extends Record<string, any> {
   password: string
   salt: string
   emailVerified?: boolean | string
+  disabled?: boolean | string
   verificationCode?: string
   verificationExpiresAt?: number | string
   resetCode?: string

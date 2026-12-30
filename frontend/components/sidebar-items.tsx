@@ -3,7 +3,7 @@
 import { Chat } from '@/lib/types'
 import { AnimatePresence, motion } from 'framer-motion'
 
-import { removeChat, shareChat } from '@/app/actions'
+import { archiveChat, shareChat } from '@/app/actions'
 
 import { SidebarActions } from '@/components/sidebar-actions'
 import { SidebarItem } from '@/components/sidebar-item'
@@ -32,7 +32,7 @@ export function SidebarItems({ chats, onRemove, onShare }: SidebarItemsProps) {
               <SidebarItem index={index} chat={chat}>
                 <SidebarActions
                   chat={chat}
-                  removeChat={removeChat}
+                  archiveChat={archiveChat}
                   shareChat={shareChat}
                   onRemove={onRemove}
                   onShare={onShare}

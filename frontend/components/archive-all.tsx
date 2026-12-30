@@ -19,15 +19,17 @@ import {
 } from '@/components/ui/alert-dialog'
 import { IconSpinner } from '@/components/ui/icons'
 
-interface ClearHistoryProps {
+interface ArchiveAllProps {
   isEnabled: boolean
-  clearChats: () => ServerActionResult<void>
+  archiveAllChats: () => ServerActionResult<void>
+  onArchived: () => void
 }
 
-export function ClearHistory({
+export function ArchiveAll({
   isEnabled = false,
-  clearChats
-}: ClearHistoryProps) {
+  archiveAllChats,
+  onArchived
+}: ArchiveAllProps) {
   const [open, setOpen] = React.useState(false)
   const [isPending, startTransition] = React.useTransition()
   const router = useRouter()
@@ -37,15 +39,16 @@ export function ClearHistory({
       <AlertDialogTrigger asChild>
         <Button variant="ghost" disabled={!isEnabled || isPending}>
           {isPending && <IconSpinner className="mr-2" />}
-          Clear history
+          Archive all
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+          <AlertDialogTitle>Archive all chats?</AlertDialogTitle>
           <AlertDialogDescription>
-            This will permanently delete your chat history and remove your data
-            from our servers.
+            All chats leave your chat list, and their share links stop working.
+            They stay on our servers, and you can restore them from Archived
+            chats at any time.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -55,18 +58,22 @@ export function ClearHistory({
             onClick={event => {
               event.preventDefault()
               startTransition(async () => {
-                const result = await clearChats()
+                const result = await archiveAllChats()
                 if (result && 'error' in result) {
                   toast.error(result.error)
                   return
                 }
 
                 setOpen(false)
+                onArchived()
+                router.refresh()
+                router.push('/')
+                toast.success('Chats archived')
               })
             }}
           >
             {isPending && <IconSpinner className="mr-2 animate-spin" />}
-            Delete
+            Archive all
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

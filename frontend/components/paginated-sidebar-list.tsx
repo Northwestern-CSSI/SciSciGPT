@@ -1,11 +1,14 @@
 'use client'
 
 import { useState, useCallback, useEffect } from 'react'
-import { getChatsClient, clearChats } from '@/app/actions'
-import { ClearHistory } from '@/components/clear-history'
+import { archiveAllChats, getArchivedChats, getChatsClient } from '@/app/actions'
+import { ArchiveAll } from '@/components/archive-all'
+import { ArchivedChats } from '@/components/archived-chats'
 import { SidebarItems } from '@/components/sidebar-items'
 import { ThemeToggle } from '@/components/theme-toggle'
-import { type Chat } from '@/lib/types'
+import { Button } from '@/components/ui/button'
+import { IconArchive } from '@/components/ui/icons'
+import { type ArchivedChat, type Chat } from '@/lib/types'
 
 interface PaginatedSidebarListProps {
   userId?: string
@@ -18,6 +21,7 @@ export function PaginatedSidebarList({ userId, initialChats, totalCount }: Pagin
   const [loading, setLoading] = useState(false)
   const [hasMore, setHasMore] = useState(initialChats.length < totalCount)
   const [offset, setOffset] = useState(20)
+  const [archived, setArchived] = useState<ArchivedChat[] | null>(null) // null: the chat list is shown
 
   const loadMoreChats = useCallback(async () => {
     if (loading || !hasMore || !userId) return
@@ -70,12 +74,17 @@ export function PaginatedSidebarList({ userId, initialChats, totalCount }: Pagin
     if (!userId || loading) return
     
     try {
-      const freshChats = await getChatsClient(userId, Math.max(20, chats.length), 0)
+      const freshChats = await getChatsClient(userId, Math.max(20, chats.length + 1), 0)
       setChats(freshChats)
     } catch (error) {
       console.error('Failed to refresh chats:', error)
     }
   }, [userId, loading, chats.length])
+
+  const handleRestore = useCallback((chatId: string) => {
+    setArchived(prev => prev && prev.filter(chat => chat.id !== chatId))
+    refreshChats()
+  }, [refreshChats])
 
   useEffect(() => {
     const handleFocus = () => {
@@ -115,8 +124,10 @@ export function PaginatedSidebarList({ userId, initialChats, totalCount }: Pagin
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      <div className="flex-1 overflow-auto" onScroll={handleScroll}>
-        {chats?.length ? (
+      <div className="flex-1 overflow-auto" onScroll={archived ? undefined : handleScroll}>
+        {archived ? (
+          <ArchivedChats chats={archived} onRestore={handleRestore} />
+        ) : chats?.length ? (
           <div className="space-y-2 px-2">
             <SidebarItems 
               chats={chats} 
@@ -140,9 +151,23 @@ export function PaginatedSidebarList({ userId, initialChats, totalCount }: Pagin
           </div>
         )}
       </div>
+      <div className="px-2 pt-2">
+        <Button
+          variant="ghost"
+          className="h-8 w-full justify-start px-2 text-muted-foreground"
+          onClick={async () => setArchived(archived ? null : await getArchivedChats())}
+        >
+          <IconArchive className="mr-2" />
+          {archived ? 'Back to chats' : 'Archived chats'}
+        </Button>
+      </div>
       <div className="flex items-center justify-between p-4">
         <ThemeToggle />
-        <ClearHistory clearChats={clearChats} isEnabled={chats?.length > 0} />
+        <ArchiveAll
+          archiveAllChats={archiveAllChats}
+          isEnabled={!archived && chats?.length > 0}
+          onArchived={() => setChats([])}
+        />
       </div>
     </div>
   )

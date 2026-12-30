@@ -1,6 +1,14 @@
 from google.cloud import storage
-from urllib.parse import quote
-import os
+import os, re
+from urllib.parse import quote, urlsplit
+
+def bigquery_names():
+    """The Google Cloud project and the dataset named in GOOGLE_BIGQUERY_URI."""
+    uri = urlsplit(os.environ.get("GOOGLE_BIGQUERY_URI", ""))
+    project, dataset = uri.netloc, uri.path.strip("/")
+    if uri.scheme != "bigquery" or not project or not re.fullmatch(r"\w+", dataset):
+        raise ValueError("Set GOOGLE_BIGQUERY_URI to bigquery://your-gcp-project-id/your-bigquery-dataset-id")
+    return project, dataset
 
 def upload_file_to_gcp(local_path: str, gcp_path=None, gcs_bucket_name: str=os.environ.get("GCS_BUCKET_NAME")):
     if gcp_path is None:

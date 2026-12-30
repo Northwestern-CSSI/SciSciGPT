@@ -159,7 +159,7 @@ This script will automatically install all packages within the existing `sciscig
 
 **GCP Project:** Create a Google Cloud Platform Project (`GCP_PROJECT_ID`)
 
-**BigQuery Database:** Enable the [BigQuery API](https://cloud.google.com/bigquery/docs/reference/rest) in your GCP project and create a BigQuery dataset (`BIGQUERY_DATASET_ID`) to store your SciSci research data.
+**BigQuery Database:** Enable the [BigQuery API](https://cloud.google.com/bigquery/docs/reference/rest) and the [BigQuery Connection API](https://cloud.google.com/bigquery/docs/reference/bigqueryconnection) in your GCP project and create a BigQuery dataset (`BIGQUERY_DATASET_ID`) to store your SciSci research data. The project and the dataset can have any name.
 
 **Cloud Storage:**
 
@@ -177,8 +177,11 @@ This script will automatically install all packages within the existing `sciscig
 - `BigQuery Data Viewer`: Permission to read datasets and tables in Google BigQuery;
 - `BigQuery Job User`: Permission to create query jobs in Google BigQuery API;
 - `BigQuery Read Session User`: Permission to use BigQuery Storage API;
+- `BigQuery Connection User`: Permission to call the text embedding function of the dataset (Step 5);
 - `Storage Object Admin`: Permissions for file read and uploads for GCS bucket;
 - `Vertex AI User`: Permission for LLM querying and textual embedding;
+
+To construct the databases in Step 5, the service account also needs `BigQuery Data Editor`, which creates and fills the tables. The one cell that creates the text embedding function needs `BigQuery Connection Admin` and `Project IAM Admin` as well (refer to [Default connections](https://docs.cloud.google.com/bigquery/docs/default-connections)). Remove these three roles when the databases are ready.
 
 Then, create and download the service account [JSON credential key file](https://cloud.google.com/iam/docs/keys-list-get), and save as `.google_application_credentials.json` in the `backend` directory, should be in the format of the example `google_application_credentials.json` key.
 
@@ -223,7 +226,7 @@ Chroma runs embedded in the backend process — there is no separate vector data
 
 ### Step 4: Configure Environment Variables
 
-Within the `backend` directory, create a `.env` file using `.env.example` as template:
+Within the `backend` directory, create a `.env` file using `.env.example` as template. `GOOGLE_BIGQUERY_URI` is the only place that names your project and your dataset: the notebooks, the database tools and Vertex AI all read them from it.
 
 ```bash
 GOOGLE_APPLICATION_CREDENTIALS=.google_application_credentials.json
@@ -266,6 +269,8 @@ A systemd unit for this mount is provided at `deploy/sciscigpt-gcsfuse.service`;
 #### SciSciNet Relational Database
 
 Execute the `backend/SciSciNet-Relational.ipynb` notebook, which will automatically download all SciSciNet tables from the [SciSciGPT-SciSciNet HuggingFace repository](https://huggingface.co/datasets/cssi/SciSciGPT-SciSciNet) and upload them to Google BigQuery with proper schema definitions, table descriptions, and column descriptions. The final dataset comprises 19 comprehensive tables: `authors`, `fields`, `institutions`, `nct`, `newsfeed`, `nih`, `nsf`, `paper_author_affiliations`, `paper_citations`, `paper_fields`, `paper_nct`, `paper_newsfeed`, `paper_nih`, `paper_nsf`, `paper_patents`, `paper_twitter`, `papers`, `patents`, and `twitter`. This collection provides extensive coverage of the innovation ecosystem, enabling comprehensive Science of Science research capabilities.
+
+The notebook downloads 62 GB in total and takes about three hours. The two large tables, `papers` and `patents`, arrive in parts of up to 0.9 GB; each part is deleted once it is in BigQuery. If a cell fails, run it again: it replaces its own table and leaves the other tables of the dataset alone. The last cells compare the number of rows in each table with the published data and create `TEXT_EMBEDDING`, the function that the *DatabaseSpecialist* uses to find papers and patents by meaning.
 
 #### SciSciNet Vector Database
 
@@ -330,6 +335,7 @@ Follow these steps:
 2. Set up the LangServe backend API endpoint:
    - `LANGSERVE_URL`: The URL where your LangServe backend is running (default: `http://localhost:8080/sciscigpt` for local development)
    - `LOCAL_STORAGE_PATH`: The local path of the workspace of *SciSciGPT*, which should be aligned with the configuration of backend
+   - `GCS_BUCKET_URL`: The public address of your bucket, the same as in the configuration of backend. The download links of tables start with it
 
 3. Configure authentication and deployment URLs:
    - `NEXTAUTH_SECRET`: Secret key for NextAuth.js authentication (default: `sciscigpt`)
@@ -344,6 +350,7 @@ KV_URL="redis://default:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
 LANGSERVE_URL="http://localhost:8080/sciscigpt"
 LOCAL_STORAGE_PATH="/tmp/sandbox"
+GCS_BUCKET_URL="https://storage.googleapis.com/GCS_BUCKET_NAME"
 
 NEXTAUTH_SECRET="sciscigpt"
 NEXTAUTH_URL="http://localhost:3000"
@@ -375,6 +382,13 @@ bash start.sh
 ```
 
 The user chat interface will be available at `http://localhost:3000`
+
+---
+
+### Accounts and Chats
+
+- **Archived chats:** Users archive chats instead of deleting them. An archived chat leaves the chat list, its share link stops working, and its owner can restore it from *Archived chats*. It stays in the KV database.
+- **Switching an account off:** In the Upstash console, run `HSET user:EMAIL disabled true`. The account can no longer sign in, and its open sessions end within a minute. `HDEL user:EMAIL disabled` switches it on again.
 
 ---
 

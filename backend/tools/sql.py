@@ -17,9 +17,10 @@ from langgraph.prebuilt import InjectedState
 from typing_extensions import Annotated
 
 from func_timeout import func_timeout
-from func.gcp import upload_file_to_gcp
+from func.gcp import upload_file_to_gcp, bigquery_names
 
 bigquery_uri = os.getenv("GOOGLE_BIGQUERY_URI")
+dataset = bigquery_names()[1]
 workspace = os.getenv("LOCAL_STORAGE_PATH")
 
 class BaseSQLDatabaseTool(BaseModel):
@@ -41,7 +42,7 @@ class SQLListTableTool(BaseSQLDatabaseTool, BaseTool):
 	response_format: str = "content_and_artifact"
 	args_schema: Type[BaseModel] = SQLListTableInput
 
-	db_name: str = "SciSciNet_US_V5"
+	db_name: str = dataset
 	display_mode: str = "markdown"
 
 	def _run(self, query:str):
@@ -105,7 +106,7 @@ class SQLGetSchemaTool(BaseSQLDatabaseTool, BaseTool):
 
 	sample_rows: int = 3
 
-	db_name: str = "SciSciNet_US_V5"
+	db_name: str = dataset
 
 	def _run(self, query:str):
 		db = self.db_dict[self.db_name]
@@ -144,7 +145,7 @@ class SQLGetSchemaTool(BaseSQLDatabaseTool, BaseTool):
 
 from typing import Literal
 
-sql_query_tool_description = """
+sql_query_tool_description = f"""
 Function: Executes a SQL query on Google BigQuery.
 Output:
 1. The header of the result table (top 10 rows). 
@@ -158,7 +159,7 @@ Note:
 2. Ensure all tables and columns actually exist in the database
 
 Custom functions:
-`SciSciNet_US_V5.TEXT_EMBEDDING` is defined to convert text to embeddings.
+`{dataset}.TEXT_EMBEDDING` is defined to convert text to embeddings.
 `VECTOR_SEARCH` is defined to perform similarity search (Note that the result sub-table is named as `base`).
 
 Example query:
@@ -167,9 +168,9 @@ Example query:
 SELECT
   vs.base.*, vs.distance
 FROM VECTOR_SEARCH(
-  TABLE SciSciNet_US_V5.papers,
+  TABLE {dataset}.papers,
   "abstract_embedding",
-  (SELECT SciSciNet_US_V5.TEXT_EMBEDDING('YOUR SEARCH QUERY')), 
+  (SELECT {dataset}.TEXT_EMBEDDING('YOUR SEARCH QUERY')), 
   top_k => NUMBER_OF_RESULTS
 ) vs
 ```"""
@@ -186,7 +187,7 @@ class SQLQueryTool(BaseSQLDatabaseTool, BaseTool):
 	response_format: str = "content_and_artifact"
 	args_schema: Type[BaseModel] = SQLQueryInput
 
-	db_name: str = "SciSciNet_US_V5"
+	db_name: str = dataset
 	session_id: str = "test"
 
 	sendfile: bool = False
@@ -249,10 +250,9 @@ class SQLQueryTool(BaseSQLDatabaseTool, BaseTool):
 		return await run_in_executor(None, self.run, query)
 	
 
-db_name = bigquery_uri.split("/")[-1]
 # Initialize tools
 db_dict = {
-	db_name: SQLDatabase.from_uri(
+	dataset: SQLDatabase.from_uri(
 		database_uri=bigquery_uri, 
 		sample_rows_in_table_info=0, 
 	)

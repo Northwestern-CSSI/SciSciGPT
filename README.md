@@ -338,7 +338,7 @@ Follow these steps:
    - `GCS_BUCKET_URL`: The public address of your bucket, the same as in the configuration of backend. The download links of tables start with it
 
 3. Configure authentication and deployment URLs:
-   - `NEXTAUTH_SECRET`: Secret key for NextAuth.js authentication (default: `sciscigpt`)
+   - `NEXTAUTH_SECRET`: Secret key for NextAuth.js authentication. Set your own random value, for example with `openssl rand -base64 32`
    - `NEXTAUTH_URL`: The URL where your frontend will be deployed (default: `http://localhost:3000` for local development)
    - For production deployment, update to your actual domain: `https://your-domain.com`
 
@@ -352,7 +352,7 @@ LANGSERVE_URL="http://localhost:8080/sciscigpt"
 LOCAL_STORAGE_PATH="/tmp/sandbox"
 GCS_BUCKET_URL="https://storage.googleapis.com/GCS_BUCKET_NAME"
 
-NEXTAUTH_SECRET="sciscigpt"
+NEXTAUTH_SECRET="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 NEXTAUTH_URL="http://localhost:3000"
 
 ENABLE_REDIRECT="false"

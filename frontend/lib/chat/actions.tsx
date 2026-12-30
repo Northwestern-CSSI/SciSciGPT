@@ -44,12 +44,10 @@ export async function submitUserMessage(
 	const model_name = selectedModelId ?? 'claude-opus-4.8'
 	
 	const session_id = aiState.get().chatId
-	const db_name = "SciSciNet_US_V4"
 
 	const metadata = {
 		format: "events",
 		session_id: session_id,
-		db_name: db_name,
 		model_name: model_name,
 		api_key: userApiKey ?? undefined
 	}

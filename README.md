@@ -204,7 +204,7 @@ Then, create and download the service account [JSON credential key file](https:/
 
 ### Step 4: Configure Environment Variables
 
-Within the `backend` directory, create a `.env` file using `.env.example` as template:
+Within the `backend` directory, create a `.env` file using `.env.example` as template. `GOOGLE_BIGQUERY_URI` is the only place that names your project and your dataset: the notebooks, the database tools and Vertex AI all read them from it.
 
 ```bash
 GOOGLE_APPLICATION_CREDENTIALS=.google_application_credentials.json
@@ -297,6 +297,7 @@ Follow these steps:
    - `NEXTAUTH_SECRET`: Secret key for NextAuth.js authentication (default: `sciscigpt`)
    - `NEXTAUTH_URL`: The URL where your frontend will be deployed (default: `http://localhost:3000` for local development)
    - For production deployment, update to your actual domain: `https://your-domain.com`
+   - `GCS_BUCKET_URL`: The public address of your bucket, the same as in the configuration of backend. The download links of tables start with it
 
 ``````bash
 KV_REST_API_READ_ONLY_TOKEN="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_xx-xxxxxxxxxxxxxx"
@@ -311,6 +312,7 @@ NEXTAUTH_SECRET="sciscigpt"
 NEXTAUTH_URL="http://localhost:3000"
 
 ENABLE_REDIRECT="false"
+GCS_BUCKET_URL="https://storage.googleapis.com/GCS_BUCKET_NAME"
 REDIRECT_TARGET="https://localhost:3000"
 ``````
 

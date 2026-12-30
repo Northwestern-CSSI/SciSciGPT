@@ -78,7 +78,7 @@ function __render_tool_response__ (name: string, result: any) {
 		files.push({
 			name: result.file.split('/').pop(),
 			id: result.file.split('/').pop().split('.')[0],
-			download_link: result.file.replace(process.env.LOCAL_STORAGE_PATH, "https://storage.googleapis.com/sciscigpt-fs/"),
+			download_link: result.file.replace(process.env.LOCAL_STORAGE_PATH, process.env.GCS_BUCKET_URL),
 			mimeType: result.file.split('.').pop()
 		})
 	}

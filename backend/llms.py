@@ -1,6 +1,7 @@
 # All claude models: https://docs.anthropic.com/en/docs/about-claude/models
 from langchain_google_vertexai.model_garden import ChatAnthropicVertex
 from langchain_anthropic import ChatAnthropic
+from func.gcp import bigquery_names
 
 
 def load_llm(metadata: dict, **kwargs):
@@ -50,7 +51,7 @@ def load_llm(metadata: dict, **kwargs):
     else:
         # Initialise the Model
         google_vertexai_model_config = {
-            "project": "ksm-rch-sciscigpt",
+            "project": bigquery_names()[0],
             "location": "global",
             "temperature": 0.0,
         }
